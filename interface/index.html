@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audio Translator - Whisper Transcription</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+        }
+
+        .recording-section {
+            margin-bottom: 30px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px 25px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .record-btn {
+            background: #e74c3c;
+            color: white;
+        }
+
+        .record-btn:hover {
+            background: #c0392b;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(231, 76, 60, 0.4);
+        }
+
+        .record-btn.recording {
+            background: #2ecc71;
+            animation: pulse 1.5s infinite;
+        }
+
+        .stop-btn {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .stop-btn:hover {
+            background: #7f8c8d;
+            transform: translateY(-2px);
+        }
+
+        .upload-btn {
+            background: #3498db;
+            color: white;
+        }
+
+        .upload-btn:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .recording-indicator {
+            display: none;
+            text-align: center;
+            color: #e74c3c;
+            font-weight: 600;
+            margin-bottom: 15px;
+            font-size: 1.1em;
+        }
+
+        .recording-indicator.active {
+            display: block;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.7;
+            }
+        }
+
+        @keyframes blink {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        .audio-preview {
+            margin: 20px 0;
+            display: none;
+        }
+
+        .audio-preview audio {
+            width: 100%;
+            border-radius: 10px;
+        }
+
+        .result-section {
+            margin-top: 30px;
+        }
+
+        .result-box {
+            background: #f8f9fa;
+            border: 2px solid #e9ecef;
+            border-radius: 10px;
+            padding: 20px;
+            min-height: 100px;
+            margin-top: 15px;
+        }
+
+        .result-text {
+            color: #333;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            color: #667eea;
+            font-weight: 600;
+            margin-top: 15px;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 10px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #fee;
+            border: 2px solid #fcc;
+            color: #c33;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+        }
+
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .file-name {
+            margin-top: 10px;
+            color: #666;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Audio Translator</h1>
+        <p class="subtitle">Record audio or upload a file to transcribe with Whisper</p>
+
+        <div class="recording-section">
+            <div class="recording-indicator" id="recordingIndicator">
+                ● Recording...
+            </div>
+
+            <div class="button-group">
+                <button class="record-btn" id="recordBtn" onclick="toggleRecording()">
+                    <span>🎙️</span>
+                    <span id="recordBtnText">Start Recording</span>
+                </button>
+                <button class="stop-btn" id="stopBtn" onclick="stopRecording()" disabled>
+                    <span>⏹️</span>
+                    Stop
+                </button>
+            </div>
+
+            <div class="button-group">
+                <div class="file-input-wrapper">
+                    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                        <span>📁</span>
+                        Upload Audio File
+                    </button>
+                    <input type="file" id="fileInput" accept="audio/*" onchange="handleFileSelect(event)" />
+                </div>
+            </div>
+
+            <div class="file-name" id="fileName"></div>
+
+            <div class="audio-preview" id="audioPreview">
+                <audio id="audioPlayer" controls></audio>
+            </div>
+        </div>
+
+        <div class="result-section">
+            <h2>Transcription Result</h2>
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                Transcribing audio... This may take a moment.
+            </div>
+            <div class="error" id="error"></div>
+            <div class="result-box" id="resultBox">
+                <div class="result-text" id="resultText">
+                    Your transcription will appear here...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+        const API_URL = window.location.origin; // Use same origin as frontend
+
+        async function toggleRecording() {
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = (event) => {
+                        audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                        uploadAudio(audioBlob, 'recording.wav');
+                        stream.getTracks().forEach(track => track.stop());
+                    };
+
+                    mediaRecorder.start();
+                    isRecording = true;
+                    
+                    document.getElementById('recordBtn').classList.add('recording');
+                    document.getElementById('recordBtnText').textContent = 'Recording...';
+                    document.getElementById('recordingIndicator').classList.add('active');
+                    document.getElementById('stopBtn').disabled = false;
+                    document.getElementById('recordBtn').disabled = true;
+                    
+                    // Clear previous results
+                    document.getElementById('resultText').textContent = 'Recording in progress...';
+                    document.getElementById('error').classList.remove('active');
+                    
+                } catch (error) {
+                    console.error('Error accessing microphone:', error);
+                    showError('Could not access microphone. Please check permissions.');
+                }
+            }
+        }
+
+        function stopRecording() {
+            if (isRecording && mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                isRecording = false;
+                
+                document.getElementById('recordBtn').classList.remove('recording');
+                document.getElementById('recordBtnText').textContent = 'Start Recording';
+                document.getElementById('recordingIndicator').classList.remove('active');
+                document.getElementById('stopBtn').disabled = true;
+                document.getElementById('recordBtn').disabled = false;
+            }
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                document.getElementById('fileName').textContent = `Selected: ${file.name}`;
+                
+                // Preview audio
+                const audioURL = URL.createObjectURL(file);
+                const audioPlayer = document.getElementById('audioPlayer');
+                audioPlayer.src = audioURL;
+                document.getElementById('audioPreview').style.display = 'block';
+                
+                // Upload file
+                uploadAudio(file, file.name);
+            }
+        }
+
+        async function uploadAudio(audioBlob, filename) {
+            const formData = new FormData();
+            formData.append('file', audioBlob, filename);
+
+            // Show loading state
+            document.getElementById('loading').classList.add('active');
+            document.getElementById('error').classList.remove('active');
+            document.getElementById('resultText').textContent = 'Processing...';
+
+            try {
+                const response = await fetch(`${API_URL}/transcribe`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || 'Transcription failed');
+                }
+
+                const data = await response.json();
+                
+                // Display result
+                document.getElementById('resultText').textContent = data.text || 'No transcription available';
+                document.getElementById('resultBox').style.borderColor = '#2ecc71';
+                
+                // Show language info if available
+                if (data.language) {
+                    const langInfo = `\n\n[Detected Language: ${data.language}]`;
+                    document.getElementById('resultText').textContent += langInfo;
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                showError(`Error: ${error.message}`);
+                document.getElementById('resultText').textContent = 'Transcription failed. Please try again.';
+                document.getElementById('resultBox').style.borderColor = '#e74c3c';
+            } finally {
+                document.getElementById('loading').classList.remove('active');
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('active');
+        }
+
+        // Clean up on page unload
+        window.addEventListener('beforeunload', () => {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+        });
+    </script>
+</body>
+</html>
